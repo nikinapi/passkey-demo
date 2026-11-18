@@ -1,0 +1,14 @@
+{
+  "name": "prf-harness",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Localhost WebAuthn PRF test harness with fixed salts and predictable requests",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "sim": "xcrun simctl openurl booted http://localhost:${PORT:-8080}"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
