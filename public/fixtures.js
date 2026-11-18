@@ -20,6 +20,11 @@ export const USER_ID = enc.encode('prf-harness-user-0001');
 export const USER_NAME = 'prf-harness@localhost';
 export const USER_DISPLAY_NAME = 'PRF Harness User';
 
+// Alternate user details for signalCurrentUserDetails. Signal the renamed
+// values, then the originals to restore.
+export const USER_NAME_RENAMED = 'prf-harness-renamed@localhost';
+export const USER_DISPLAY_NAME_RENAMED = 'PRF Harness User (renamed)';
+
 export const REG_CHALLENGE = fixed('prf-harness:registration:chal:01');
 export const AUTH_CHALLENGE = fixed('prf-harness:assertion:chal:01');
 

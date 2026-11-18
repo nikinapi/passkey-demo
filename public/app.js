@@ -54,6 +54,48 @@ const SCENARIOS = {
   },
 };
 
+// Signal API calls. Each builds its payload from fixtures and the local
+// credential store; all IDs are base64url strings as the API requires.
+const SIGNALS = {
+  'unknown-selected': {
+    method: 'signalUnknownCredential',
+    label: 'signalUnknownCredential(selected) · "deleted on server"',
+    needsSelected: true,
+    payload: (cred) => ({ rpId: F.RP_ID, credentialId: cred.id }),
+  },
+  'accepted-all': {
+    method: 'signalAllAcceptedCredentials',
+    label: 'signalAllAcceptedCredentials(all stored)',
+    payload: () => ({ rpId: F.RP_ID, userId: D.b64url(F.USER_ID), allAcceptedCredentialIds: creds().map((c) => c.id) }),
+  },
+  'accepted-except-selected': {
+    method: 'signalAllAcceptedCredentials',
+    label: 'signalAllAcceptedCredentials(all stored − selected)',
+    needsSelected: true,
+    payload: (cred) => ({
+      rpId: F.RP_ID,
+      userId: D.b64url(F.USER_ID),
+      allAcceptedCredentialIds: creds().filter((c) => c.id !== cred.id).map((c) => c.id),
+    }),
+  },
+  'accepted-none': {
+    method: 'signalAllAcceptedCredentials',
+    label: 'signalAllAcceptedCredentials([]) · "user has no passkeys"',
+    confirm: 'Signal an empty accepted list? Compliant providers may remove or hide every passkey for this user on localhost.',
+    payload: () => ({ rpId: F.RP_ID, userId: D.b64url(F.USER_ID), allAcceptedCredentialIds: [] }),
+  },
+  'details-renamed': {
+    method: 'signalCurrentUserDetails',
+    label: 'signalCurrentUserDetails(renamed)',
+    payload: () => ({ rpId: F.RP_ID, userId: D.b64url(F.USER_ID), name: F.USER_NAME_RENAMED, displayName: F.USER_DISPLAY_NAME_RENAMED }),
+  },
+  'details-original': {
+    method: 'signalCurrentUserDetails',
+    label: 'signalCurrentUserDetails(original)',
+    payload: () => ({ rpId: F.RP_ID, userId: D.b64url(F.USER_ID), name: F.USER_NAME, displayName: F.USER_DISPLAY_NAME }),
+  },
+};
+
 let lastReport = null;
 
 // ---------- settings / credential store ----------
@@ -197,6 +239,50 @@ async function run(key) {
     report.error = { name: e.name, message: e.message };
     report.checks = [];
   }
+  render(report);
+  postLog(report);
+}
+
+// Calls a Signal API method and records the outcome as checks. A resolved
+// promise only means the browser accepted the call, not that anything changed.
+async function sendSignal(add, method, payload) {
+  if (typeof PublicKeyCredential === 'undefined' || typeof PublicKeyCredential[method] !== 'function') {
+    add(`${method} available`, false, 'not implemented by this browser');
+    return;
+  }
+  add(`${method} available`, true);
+  try {
+    await PublicKeyCredential[method](payload);
+    add(`${method} resolved`, true, 'browser accepted the signal — verify on the authenticator');
+  } catch (e) {
+    add(`${method} resolved`, false, `${e.name}: ${e.message}`);
+  }
+}
+
+async function runSignal(key) {
+  const sig = SIGNALS[key];
+  const cred = selectedCred();
+  if (sig.needsSelected && !cred) {
+    render({ scenario: key, label: sig.label, durationMs: 0, error: { name: 'HarnessError', message: 'Select a stored credential first.' }, checks: [] });
+    return;
+  }
+  if (sig.confirm && !confirm(sig.confirm)) return;
+
+  const payload = sig.payload(cred);
+  const report = {
+    scenario: `signal:${key}`,
+    label: sig.label,
+    at: new Date().toISOString(),
+    origin: location.origin,
+    userAgent: navigator.userAgent,
+    request: { method: sig.method, payload },
+  };
+  $('request').textContent = JSON.stringify(report.request, null, 2);
+  const { checks, add } = checker();
+  const t0 = performance.now();
+  await sendSignal(add, sig.method, payload);
+  report.durationMs = Math.round(performance.now() - t0);
+  report.checks = checks;
   render(report);
   postLog(report);
 }
@@ -364,6 +450,9 @@ async function analyzeAssertion(sc, s, cred) {
   }
   if (!stored) {
     add('credential known to harness', null, 'not registered from this page — signature not verified');
+    if ($('autoSignalUnknown').checked) {
+      await sendSignal(add, 'signalUnknownCredential', { rpId: F.RP_ID, credentialId: cred.id });
+    }
   } else {
     if (stored.jwk) {
       try {
@@ -456,6 +545,10 @@ async function renderEnv() {
     try {
       rows.push(['platform authenticator (UVPA)', await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable(), null]);
     } catch (e) { rows.push(['platform authenticator (UVPA)', e.message, false]); }
+    for (const m of ['signalUnknownCredential', 'signalAllAcceptedCredentials', 'signalCurrentUserDetails']) {
+      const ok = typeof PublicKeyCredential[m] === 'function';
+      rows.push([m, ok ? 'available' : 'not implemented', ok ? true : null]);
+    }
     if (PublicKeyCredential.getClientCapabilities) {
       try {
         const caps = await PublicKeyCredential.getClientCapabilities();
@@ -523,6 +616,16 @@ function renderScenarios() {
     nodes.push(h, box);
   }
   $('scenarios').replaceChildren(...nodes);
+
+  const box = document.createElement('div');
+  box.className = 'buttons';
+  for (const [key, sig] of Object.entries(SIGNALS)) {
+    const btn = document.createElement('button');
+    btn.textContent = sig.label;
+    btn.addEventListener('click', () => runSignal(key));
+    box.append(btn);
+  }
+  $('signals').replaceChildren(box);
 }
 
 $('forget').addEventListener('click', () => {

@@ -44,6 +44,27 @@ SALT_BYCRED  1103d00bf8ef62194e5ffa08053aadd83404fe59fd7d760e75d06011d91eb800
 The settings panel controls attachment, residentKey, userVerification, attestation,
 hints, excludeCredentials, and allowCredentials scoping.
 
+## Signals
+
+The Signal API lets the site tell the browser and passkey provider what changed on the
+server. All payloads use the fixed `rp.id` / `user.id`.
+
+| button | call | simulates |
+|---|---|---|
+| unknown(selected) | `signalUnknownCredential` | the selected passkey was deleted server-side |
+| all stored | `signalAllAcceptedCredentials` | resync: these are all the valid passkeys |
+| all stored − selected | `signalAllAcceptedCredentials` | the selected passkey was revoked |
+| `[]` | `signalAllAcceptedCredentials` | the user has no passkeys left (asks first) |
+| renamed / original | `signalCurrentUserDetails` | the account's name / displayName changed |
+
+There's also an opt-in checkbox to send `signalUnknownCredential` automatically when an
+assertion returns a credential the page doesn't know, which is what a real RP does.
+
+The promises resolve with no result whether or not anything happened. A green check only
+means the browser accepted the call. To confirm the effect, look in the provider or
+Passwords app, or run a discoverable assertion and see whether the passkey is still
+offered, or under which name.
+
 ## Checks on every response
 
 - clientData type, challenge, and origin; rpIdHash; UP/UV/BE/BS/AT flags; no trailing bytes.

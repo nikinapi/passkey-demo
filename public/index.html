@@ -106,6 +106,13 @@
   </section>
 
   <section>
+    <h2>Signals</h2>
+    <p class="muted">WebAuthn Signal API. These calls resolve with no result whether or not the browser or provider acted on them, so check the authenticator directly (Passwords app, your provider's UI) or run a discoverable assertion afterwards.</p>
+    <div id="signals"></div>
+    <label class="inline"><input type="checkbox" id="autoSignalUnknown"> After an assertion with a credential this page doesn't know, call signalUnknownCredential (what a real RP would do)</label>
+  </section>
+
+  <section>
     <h2>Result <span id="resultTitle" class="muted"></span></h2>
     <table id="checks"></table>
     <details open><summary>Request (base64url)</summary><pre id="request"></pre></details>
