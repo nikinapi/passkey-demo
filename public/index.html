@@ -2,72 +2,163 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>PRF Test Harness</title>
   <style>
-    :root { color-scheme: light dark; --muted: #888; --ok: #1a7f37; --bad: #cf222e; --border: #8884; }
-    * { box-sizing: border-box; }
-    body { font: 14px/1.45 -apple-system, system-ui, sans-serif; margin: 0 auto; padding: 12px; max-width: 960px; }
-    h1 { font-size: 20px; margin: 4px 0 12px; }
-    h2 { font-size: 15px; margin: 0 0 8px; }
-    section { border: 1px solid var(--border); border-radius: 8px; padding: 12px; margin-bottom: 12px; }
-    table { border-collapse: collapse; width: 100%; }
-    td, th { text-align: left; vertical-align: top; padding: 3px 6px; border-bottom: 1px solid var(--border); }
-    th { white-space: nowrap; font-weight: 600; }
+    :root {
+      color-scheme: light dark;
+      --bg: #f2f2f7; --card: #fff; --text: #000; --muted: #8a8a8e; --sep: #c6c6c8;
+      --accent: #007aff; --ok: #34c759; --bad: #ff3b30; --code: #f2f2f7;
+      --tabbar: 56px;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root { --bg: #000; --card: #1c1c1e; --text: #fff; --sep: #38383a; --accent: #0a84ff; --ok: #30d158; --bad: #ff453a; --code: #2c2c2e; }
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html { -webkit-text-size-adjust: 100%; }
+    body {
+      font: 15px/1.4 -apple-system, system-ui, sans-serif; margin: 0; background: var(--bg); color: var(--text);
+      padding: env(safe-area-inset-top) 0 calc(var(--tabbar) + env(safe-area-inset-bottom) + 12px);
+    }
+    main { max-width: 760px; margin: 0 auto; padding: 0 12px; }
+    h1 { font-size: 28px; margin: 12px 4px 8px; }
+    h2 { font-size: 13px; font-weight: 400; text-transform: uppercase; color: var(--muted); margin: 20px 16px 6px; }
+    .note { font-size: 13px; color: var(--muted); margin: 6px 16px; }
+    .muted { color: var(--muted); } .ok { color: var(--ok); } .bad { color: var(--bad); }
     code, pre, .mono { font: 12px/1.4 ui-monospace, Menlo, monospace; word-break: break-all; }
-    pre { white-space: pre-wrap; margin: 0; max-height: 360px; overflow: auto; background: #8881; padding: 8px; border-radius: 6px; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; }
-    label { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--muted); }
-    label.inline { flex-direction: row; align-items: center; gap: 6px; color: inherit; font-size: 13px; }
-    select, button { font: inherit; padding: 6px 8px; border-radius: 6px; }
-    button { border: 1px solid var(--border); background: #8882; cursor: pointer; }
-    button:disabled { opacity: .5; }
-    .buttons { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
-    .ok { color: var(--ok); } .bad { color: var(--bad); } .muted { color: var(--muted); }
-    .banner { background: var(--bad); color: white; padding: 8px 12px; border-radius: 8px; margin-bottom: 12px; }
-    details > summary { cursor: pointer; margin: 6px 0; }
+
+    /* Grouped list, iOS Settings style */
+    .group { background: var(--card); border-radius: 10px; overflow: hidden; }
+    .group > * + * { border-top: 0.5px solid var(--sep); }
+    .item { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px 16px; width: 100%;
+            background: none; border: 0; font: inherit; color: inherit; text-align: left; }
+    button.item { color: var(--accent); cursor: pointer; }
+    button.item:active { background: var(--sep); }
+    button.item:disabled { color: var(--muted); }
+    .item .sub { display: block; font-size: 12px; color: var(--muted); }
+    .item .grow { flex: 1; min-width: 0; }
+    .item select, .item input[type=checkbox] { margin-left: auto; }
+    .item select { font: inherit; color: var(--muted); background: none; border: 0; text-align: right; max-width: 55%; }
+    .item input[type=checkbox] { width: 20px; height: 20px; flex: none; }
+    .chev::after { content: '›'; color: var(--muted); margin-left: auto; font-size: 20px; }
+
+    /* Tabs */
+    .tab { display: none; }
+    .tab.active { display: block; }
+    nav#tabbar {
+      position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; display: flex;
+      background: color-mix(in srgb, var(--card) 85%, transparent); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+      border-top: 0.5px solid var(--sep); padding-bottom: env(safe-area-inset-bottom);
+    }
+    nav#tabbar button {
+      flex: 1; height: var(--tabbar); background: none; border: 0; font: 11px -apple-system, system-ui, sans-serif;
+      color: var(--muted); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; position: relative;
+    }
+    nav#tabbar button .ico { font-size: 20px; line-height: 1; }
+    nav#tabbar button.active { color: var(--accent); }
+    .badge { position: absolute; top: 6px; left: 50%; margin-left: 8px; min-width: 18px; padding: 0 5px; height: 18px; border-radius: 9px;
+             font-size: 11px; line-height: 18px; color: #fff; background: var(--bad); }
+    .badge.okb { background: var(--ok); }
+
+    /* Result */
+    #status { padding: 12px 16px; font-weight: 600; }
+    #status .sub { font-weight: 400; font-size: 13px; color: var(--muted); display: block; }
+    table { border-collapse: collapse; width: 100%; }
+    td, th { text-align: left; vertical-align: top; padding: 8px 6px; border-top: 0.5px solid var(--sep); font-size: 13px; }
+    tr:first-child > td, tr:first-child > th { border-top: 0; }
+    td:first-child { padding-left: 16px; width: 1.5em; }
+    th { font-weight: 500; }
+    td.mono { color: var(--muted); }
+    .checks th { width: 42%; }
+    .kv th { width: 35%; padding-left: 16px; }
+    details.group > summary { list-style: none; cursor: pointer; }
+    details.group > summary::-webkit-details-marker { display: none; }
+    details.group > summary::after { content: '›'; color: var(--muted); margin-left: auto; font-size: 20px; transition: transform .15s; }
+    details.group[open] > summary::after { transform: rotate(90deg); }
+    pre { white-space: pre-wrap; margin: 0; padding: 12px 16px; background: var(--code); }
+    .banner { background: var(--bad); color: #fff; padding: 10px 14px; border-radius: 10px; margin: 8px 0; font-size: 14px; }
   </style>
 </head>
 <body>
-  <h1>WebAuthn PRF Test Harness</h1>
+<main>
   <div id="banner" class="banner" hidden></div>
 
-  <section>
-    <h2>Environment</h2>
-    <table id="env"></table>
-  </section>
+  <!-- RUN -->
+  <div class="tab" data-tab="run">
+    <h1>PRF Harness</h1>
 
-  <section>
-    <h2>Fixtures</h2>
-    <p class="muted">Every request uses these exact bytes. The CTAP salt column is what a CTAP2 authenticator receives in <code>hmac-secret</code> after the client hashes the PRF input.</p>
-    <table id="fixtures"></table>
-  </section>
+    <h2>Credential</h2>
+    <div class="group">
+      <label class="item"><span class="grow">Selected</span><select id="creds"></select></label>
+      <a class="item chev" href="#setup" id="settingsSummary" style="text-decoration:none;color:inherit"></a>
+    </div>
+    <p class="note">Used for evalByCredential, allowCredentials scoping and signals. The summary shows what the next request sends; tap it to change.</p>
 
-  <section>
+    <h2>Registration</h2>
+    <div class="group" id="scenarios-create"></div>
+
+    <h2>Assertion</h2>
+    <div class="group" id="scenarios-get"></div>
+
+    <h2>Signals</h2>
+    <div class="group" id="signals"></div>
+    <p class="note">Signal calls resolve with no result whether or not the browser or provider acted on them. Confirm on the authenticator, or run a discoverable assertion afterwards.</p>
+  </div>
+
+  <!-- RESULT -->
+  <div class="tab" data-tab="result">
+    <h1>Result</h1>
+    <div class="group">
+      <div id="status">No run yet<span class="sub">Pick a scenario on the Run tab.</span></div>
+      <button class="item" id="rerun" hidden></button>
+    </div>
+
+    <h2>Checks</h2>
+    <div class="group"><table id="checks" class="checks"></table></div>
+
+    <h2>Payloads</h2>
+    <details class="group" id="reqBox" open><summary class="item">Request</summary><pre id="request"></pre></details>
+    <div style="height:8px"></div>
+    <details class="group" id="resBox"><summary class="item">Response</summary><pre id="response"></pre></details>
+    <div style="height:8px"></div>
+    <details class="group" id="adBox"><summary class="item">Decoded authenticatorData</summary><pre id="authdata"></pre></details>
+
+    <h2>Export</h2>
+    <div class="group">
+      <button class="item" data-copy="request">Copy request JSON</button>
+      <button class="item" data-copy="response">Copy response JSON</button>
+      <button class="item" data-copy="report">Copy full report JSON</button>
+    </div>
+    <p class="note">Every run is also appended to logs/runs.jsonl by the server.</p>
+  </div>
+
+  <!-- SETUP -->
+  <div class="tab" data-tab="setup">
+    <h1>Setup</h1>
     <h2>Request settings</h2>
-    <div class="grid">
-      <label>authenticatorAttachment
+    <div class="group">
+      <label class="item"><span class="grow">Attachment</span>
         <select id="attachment">
           <option value="">(unset)</option>
           <option value="platform">platform</option>
           <option value="cross-platform">cross-platform</option>
         </select>
       </label>
-      <label>residentKey
+      <label class="item"><span class="grow">residentKey</span>
         <select id="residentKey">
           <option value="required">required</option>
           <option value="preferred">preferred</option>
           <option value="discouraged">discouraged</option>
         </select>
       </label>
-      <label>userVerification
+      <label class="item"><span class="grow">userVerification</span>
         <select id="userVerification">
           <option value="required">required</option>
           <option value="preferred">preferred</option>
           <option value="discouraged">discouraged</option>
         </select>
       </label>
-      <label>attestation
+      <label class="item"><span class="grow">attestation</span>
         <select id="attestation">
           <option value="none">none</option>
           <option value="direct">direct</option>
@@ -75,7 +166,7 @@
           <option value="enterprise">enterprise</option>
         </select>
       </label>
-      <label>hints (L3)
+      <label class="item"><span class="grow">hints (L3)</span>
         <select id="hints">
           <option value="">(unset)</option>
           <option value="client-device">client-device</option>
@@ -84,43 +175,40 @@
         </select>
       </label>
     </div>
-    <div class="buttons">
-      <label class="inline"><input type="checkbox" id="excludeStored"> Registration: excludeCredentials = stored credentials</label>
-      <label class="inline"><input type="checkbox" id="scopeToSelected" checked> Assertion: allowCredentials = [selected]</label>
+
+    <h2>Credential lists</h2>
+    <div class="group">
+      <label class="item"><span class="grow">Registration: excludeCredentials<span class="sub">= all stored credentials</span></span><input type="checkbox" id="excludeStored"></label>
+      <label class="item"><span class="grow">Assertion: allowCredentials<span class="sub">= [selected credential]</span></span><input type="checkbox" id="scopeToSelected" checked></label>
+      <label class="item"><span class="grow">Auto signalUnknownCredential<span class="sub">after an assertion with a credential this page doesn't know</span></span><input type="checkbox" id="autoSignalUnknown"></label>
     </div>
-  </section>
 
-  <section>
-    <h2>Credentials <span class="muted">(stored in this origin's localStorage)</span></h2>
-    <div class="buttons">
-      <select id="creds" style="flex:1; min-width: 0"></select>
-      <button id="forget">Forget selected</button>
-      <button id="forgetAll">Forget all + PRF history</button>
+    <h2>Stored credentials</h2>
+    <div class="group">
+      <button class="item" id="forget">Forget selected credential</button>
+      <button class="item" id="forgetAll" style="color:var(--bad)">Forget all + PRF history</button>
     </div>
-    <p class="muted">The user ID is fixed, so a platform authenticator will usually replace the previous passkey on re-registration. Older IDs listed here may no longer exist on the authenticator.</p>
-  </section>
+    <p class="note">Stored in this origin's localStorage. The user ID is fixed, so a platform authenticator usually replaces the previous passkey on re-registration, and older IDs listed here may no longer exist on the authenticator.</p>
+  </div>
 
-  <section>
-    <h2>Scenarios</h2>
-    <div id="scenarios"></div>
-  </section>
+  <!-- INFO -->
+  <div class="tab" data-tab="info">
+    <h1>Info</h1>
+    <h2>Environment</h2>
+    <div class="group"><table id="env" class="kv"></table></div>
+    <h2>Fixtures</h2>
+    <div class="group"><table id="fixtures" class="kv"></table></div>
+    <p class="note">Every request uses these exact bytes. "CTAP salt" is what a CTAP2 authenticator receives in hmac-secret after the client hashes the PRF input.</p>
+  </div>
+</main>
 
-  <section>
-    <h2>Signals</h2>
-    <p class="muted">WebAuthn Signal API. These calls resolve with no result whether or not the browser or provider acted on them, so check the authenticator directly (Passwords app, your provider's UI) or run a discoverable assertion afterwards.</p>
-    <div id="signals"></div>
-    <label class="inline"><input type="checkbox" id="autoSignalUnknown"> After an assertion with a credential this page doesn't know, call signalUnknownCredential (what a real RP would do)</label>
-  </section>
+<nav id="tabbar">
+  <button data-tab="run"><span class="ico">▶︎</span>Run</button>
+  <button data-tab="result"><span class="ico">☰</span>Result<span class="badge" id="badge" hidden></span></button>
+  <button data-tab="setup"><span class="ico">⚙︎</span>Setup</button>
+  <button data-tab="info"><span class="ico">ⓘ</span>Info</button>
+</nav>
 
-  <section>
-    <h2>Result <span id="resultTitle" class="muted"></span></h2>
-    <table id="checks"></table>
-    <details open><summary>Request (base64url)</summary><pre id="request"></pre></details>
-    <details><summary>Response (base64url)</summary><pre id="response"></pre></details>
-    <details><summary>Decoded authenticatorData</summary><pre id="authdata"></pre></details>
-    <div class="buttons"><button id="copy">Copy full report JSON</button></div>
-  </section>
-
-  <script type="module" src="app.js"></script>
+<script type="module" src="app.js"></script>
 </body>
 </html>

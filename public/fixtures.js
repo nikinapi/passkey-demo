@@ -34,6 +34,10 @@ export const SALTS = {
   SALT_BYCRED: fixed('prf-harness:salt:by-cred:v1'),
 };
 
+// A credential ID no authenticator has, for allowCredentials lists that must
+// tolerate unknown entries.
+export const DECOY_CREDENTIAL_ID = fixed('prf-harness:decoy-credential:01');
+
 export const TIMEOUT_MS = 120_000;
 
 // ES256, RS256. EdDSA is left out so the requested algorithms stay stable.

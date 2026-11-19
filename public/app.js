@@ -42,6 +42,18 @@ const SCENARIOS = {
     prf: (cred) => ({ evalByCredential: { [cred.id]: { first: F.SALTS.SALT_BYCRED } } }),
     salts: { first: 'SALT_BYCRED' },
   },
+  'get-allow-no-transports': {
+    kind: 'get', label: 'Assert · allowCredentials [selected] without transports + eval {first}',
+    needsSelected: true, allow: 'selected', noTransports: true,
+    prf: () => ({ eval: { first: F.SALTS.SALT_FIRST } }),
+    salts: { first: 'SALT_FIRST' },
+  },
+  'get-allow-with-decoy': {
+    kind: 'get', label: 'Assert · allowCredentials [decoy, selected] + eval {first}',
+    needsSelected: true, allow: 'selected', decoy: true,
+    prf: () => ({ eval: { first: F.SALTS.SALT_FIRST } }),
+    salts: { first: 'SALT_FIRST' },
+  },
   'get-discoverable': {
     kind: 'get', label: 'Assert · discoverable (empty allowCredentials) + eval {first}',
     allow: 'none',
@@ -97,6 +109,7 @@ const SIGNALS = {
 };
 
 let lastReport = null;
+let lastRun = null;
 
 // ---------- settings / credential store ----------
 
@@ -141,6 +154,7 @@ function renderCreds(selectId) {
     sel.append(new Option(label, c.id));
   }
   if (keep && list.some((c) => c.id === keep)) sel.value = keep;
+  updateAvailability();
 }
 
 // ---------- option builders (synchronous: Safari needs the call inside the tap) ----------
@@ -177,7 +191,9 @@ function buildGet(sc, s, cred) {
   let allowCredentials = [];
   const scope = sc.allow === 'selected' || (sc.allow !== 'none' && s.scopeToSelected);
   if (scope && cred) {
-    allowCredentials = [{ type: 'public-key', id: D.fromB64url(cred.id), ...(cred.transports?.length ? { transports: cred.transports } : {}) }];
+    const withTransports = !sc.noTransports && cred.transports?.length;
+    allowCredentials = [{ type: 'public-key', id: D.fromB64url(cred.id), ...(withTransports ? { transports: cred.transports } : {}) }];
+    if (sc.decoy) allowCredentials.unshift({ type: 'public-key', id: F.DECOY_CREDENTIAL_ID });
   }
   const publicKey = {
     rpId: F.RP_ID,
@@ -220,11 +236,8 @@ async function run(key) {
     ? navigator.credentials.create(options)
     : navigator.credentials.get(options);
 
-  $('resultTitle').textContent = `— ${sc.label} (waiting for authenticator…)`;
-  $('request').textContent = JSON.stringify(report.request, null, 2);
-  $('response').textContent = '';
-  $('authdata').textContent = '';
-  $('checks').replaceChildren();
+  lastRun = () => run(key);
+  showPending(sc.label, report.request, 'Waiting for authenticator…');
 
   try {
     const credential = await pending;
@@ -238,6 +251,15 @@ async function run(key) {
     report.durationMs = Math.round(performance.now() - t0);
     report.error = { name: e.name, message: e.message };
     report.checks = [];
+    if (e.name === 'NotAllowedError' && options.publicKey.allowCredentials?.length) {
+      report.checks.push({
+        name: 'hint',
+        ok: null,
+        detail: 'Failed with a non-empty allowCredentials. If the discoverable scenario succeeds for the same passkey, '
+          + 'the authenticator/provider is not matching the credential ID (for a third-party iOS provider: '
+          + 'check the credential ID it registered in ASCredentialIdentityStore).',
+      });
+    }
   }
   render(report);
   postLog(report);
@@ -263,6 +285,7 @@ async function runSignal(key) {
   const sig = SIGNALS[key];
   const cred = selectedCred();
   if (sig.needsSelected && !cred) {
+    lastRun = null;
     render({ scenario: key, label: sig.label, durationMs: 0, error: { name: 'HarnessError', message: 'Select a stored credential first.' }, checks: [] });
     return;
   }
@@ -277,7 +300,8 @@ async function runSignal(key) {
     userAgent: navigator.userAgent,
     request: { method: sig.method, payload },
   };
-  $('request').textContent = JSON.stringify(report.request, null, 2);
+  lastRun = () => runSignal(key);
+  showPending(sig.label, report.request, 'Sending signal…');
   const { checks, add } = checker();
   const t0 = performance.now();
   await sendSignal(add, sig.method, payload);
@@ -488,12 +512,49 @@ function decodedForDisplay(ad) {
 
 // ---------- rendering ----------
 
+function setStatus(title, sub, cls = '') {
+  const s = $('status');
+  s.className = cls;
+  s.textContent = title;
+  const span = document.createElement('span');
+  span.className = 'sub';
+  span.textContent = sub;
+  s.append(span);
+}
+
+function showPending(label, request, msg) {
+  setStatus(msg, label);
+  $('request').textContent = JSON.stringify(request, null, 2);
+  $('response').textContent = '';
+  $('authdata').textContent = '';
+  $('checks').replaceChildren();
+  $('badge').hidden = true;
+}
+
 function render(report) {
   lastReport = report;
-  const status = report.error
-    ? `${report.error.name}`
-    : `${report.checks.filter((c) => c.ok === false).length} failed`;
-  $('resultTitle').textContent = `— ${report.label} · ${status} · ${report.durationMs} ms`;
+  const failed = report.checks.filter((c) => c.ok === false).length;
+  const passed = report.checks.filter((c) => c.ok === true).length;
+  const sub = `${report.label} · ${report.durationMs} ms`;
+  const badge = $('badge');
+  badge.hidden = false;
+  if (report.error) {
+    setStatus(`✗ ${report.error.name}`, sub, 'bad');
+    badge.textContent = '!';
+    badge.className = 'badge';
+  } else if (failed) {
+    setStatus(`✗ ${failed} failed, ${passed} passed`, sub, 'bad');
+    badge.textContent = String(failed);
+    badge.className = 'badge';
+  } else {
+    setStatus(`✓ ${passed} passed`, sub, 'ok');
+    badge.textContent = '✓';
+    badge.className = 'badge okb';
+  }
+  const rerun = $('rerun');
+  rerun.hidden = !lastRun;
+  rerun.textContent = `Run again: ${report.label}`;
+  showTab('result');
 
   const rows = [];
   if (report.error) {
@@ -523,6 +584,7 @@ function row(icon, cls, name, detail) {
 }
 
 function showError(key, msg) {
+  lastRun = null;
   render({ scenario: key, label: SCENARIOS[key].label, durationMs: 0, error: { name: 'HarnessError', message: msg }, checks: [] });
 }
 
@@ -578,55 +640,139 @@ async function renderFixtures() {
     ['assertion challenge', F.AUTH_CHALLENGE],
     ...Object.entries(F.SALTS),
   ];
-  const head = document.createElement('tr');
-  for (const h of ['', 'name', 'ascii / hex / base64url', 'CTAP hmac-secret salt']) {
-    const th = document.createElement('th');
-    th.textContent = h;
-    head.append(th);
-  }
-  const rows = [head];
+  const rows = [];
   for (const [name, bytes] of entries) {
-    const tr = row('', 'muted', name, `${D.ascii(bytes)}\n${D.hex(bytes)}\n${D.b64url(bytes)}`);
+    let text = `${D.ascii(bytes)}\nhex ${D.hex(bytes)}\nb64u ${D.b64url(bytes)}`;
+    if (name.startsWith('SALT_')) text += `\nCTAP salt ${D.hex(await D.prfToHmacSecretSalt(bytes))}`;
+    const tr = row('', 'muted', name, text);
     tr.children[2].style.whiteSpace = 'pre-wrap';
-    const td = document.createElement('td');
-    td.className = 'mono';
-    td.textContent = name.startsWith('SALT_') ? D.hex(await D.prfToHmacSecretSalt(bytes)) : '';
-    tr.append(td);
     rows.push(tr);
   }
   $('fixtures').replaceChildren(...rows);
 }
 
+// ---------- Run tab ----------
+
+function itemButton(title, sub, onClick) {
+  const btn = document.createElement('button');
+  btn.className = 'item';
+  const grow = document.createElement('span');
+  grow.className = 'grow';
+  grow.textContent = title;
+  if (sub) {
+    const s = document.createElement('span');
+    s.className = 'sub';
+    s.textContent = sub;
+    grow.append(s);
+  }
+  btn.append(grow);
+  btn.addEventListener('click', onClick);
+  return btn;
+}
+
+const needsSelectedButtons = [];
+
 function renderScenarios() {
-  const groups = { create: 'Registration', get: 'Assertion' };
-  const nodes = [];
-  for (const [kind, title] of Object.entries(groups)) {
-    const h = document.createElement('div');
-    h.className = 'muted';
-    h.textContent = title;
-    const box = document.createElement('div');
-    box.className = 'buttons';
+  for (const kind of ['create', 'get']) {
+    const items = [];
     for (const [key, sc] of Object.entries(SCENARIOS)) {
       if (sc.kind !== kind) continue;
-      const btn = document.createElement('button');
-      btn.textContent = sc.label;
-      btn.addEventListener('click', () => run(key));
-      box.append(btn);
+      // Drop the "Register · " / "Assert · " prefix; the group header says it.
+      const title = sc.label.split(' · ').slice(1).join(' · ');
+      const btn = itemButton(title, sc.needsSelected ? 'needs a selected credential' : '', () => run(key));
+      if (sc.needsSelected) needsSelectedButtons.push(btn);
+      items.push(btn);
     }
-    nodes.push(h, box);
+    $(`scenarios-${kind}`).replaceChildren(...items);
   }
-  $('scenarios').replaceChildren(...nodes);
 
-  const box = document.createElement('div');
-  box.className = 'buttons';
+  const items = [];
   for (const [key, sig] of Object.entries(SIGNALS)) {
-    const btn = document.createElement('button');
-    btn.textContent = sig.label;
-    btn.addEventListener('click', () => runSignal(key));
-    box.append(btn);
+    const [call, note] = sig.label.split(' · ');
+    const btn = itemButton(call, note?.replace(/"/g, '') ?? '', () => runSignal(key));
+    if (sig.needsSelected) needsSelectedButtons.push(btn);
+    items.push(btn);
   }
-  $('signals').replaceChildren(box);
+  $('signals').replaceChildren(...items);
+  updateAvailability();
 }
+
+function updateAvailability() {
+  const has = !!selectedCred();
+  for (const b of needsSelectedButtons) b.disabled = !has;
+}
+
+// ---------- settings persistence + summary ----------
+
+const STORE_SETTINGS = 'prf-harness:settings';
+const SETTING_IDS = ['attachment', 'residentKey', 'userVerification', 'attestation', 'hints', 'excludeStored', 'scopeToSelected', 'autoSignalUnknown'];
+
+function loadSettings() {
+  const saved = load(STORE_SETTINGS, {});
+  for (const id of SETTING_IDS) {
+    if (!(id in saved)) continue;
+    const el = $(id);
+    if (el.type === 'checkbox') el.checked = saved[id];
+    else el.value = saved[id];
+  }
+}
+
+function onSettingsChange() {
+  const out = {};
+  for (const id of SETTING_IDS) {
+    const el = $(id);
+    out[id] = el.type === 'checkbox' ? el.checked : el.value;
+  }
+  save(STORE_SETTINGS, out);
+  renderSettingsSummary();
+}
+
+function renderSettingsSummary() {
+  const s = settings();
+  const parts = [
+    s.attachment || 'any attachment',
+    `rk ${s.residentKey}`,
+    `uv ${s.userVerification}`,
+    `att ${s.attestation}`,
+  ];
+  if (s.hints) parts.push(`hint ${s.hints}`);
+  if (s.excludeStored) parts.push('exclude stored');
+  parts.push(s.scopeToSelected ? 'allow [selected]' : 'allow []');
+  const el = $('settingsSummary');
+  el.replaceChildren();
+  const grow = document.createElement('span');
+  grow.className = 'grow';
+  grow.textContent = 'Settings';
+  const sub = document.createElement('span');
+  sub.className = 'sub';
+  sub.textContent = parts.join(' · ');
+  grow.append(sub);
+  el.append(grow);
+}
+
+// ---------- tabs ----------
+
+const TABS = ['run', 'result', 'setup', 'info'];
+
+function showTab(name) {
+  if (!TABS.includes(name)) name = 'run';
+  for (const el of document.querySelectorAll('.tab')) el.classList.toggle('active', el.dataset.tab === name);
+  for (const el of document.querySelectorAll('#tabbar button')) el.classList.toggle('active', el.dataset.tab === name);
+  if (location.hash !== `#${name}`) history.replaceState(null, '', `#${name}`);
+  window.scrollTo(0, 0);
+}
+
+for (const btn of document.querySelectorAll('#tabbar button')) {
+  btn.addEventListener('click', () => showTab(btn.dataset.tab));
+}
+window.addEventListener('hashchange', () => showTab(location.hash.slice(1)));
+
+// ---------- wiring ----------
+
+$('creds').addEventListener('change', updateAvailability);
+for (const id of SETTING_IDS) $(id).addEventListener('change', onSettingsChange);
+
+$('rerun').addEventListener('click', () => lastRun?.());
 
 $('forget').addEventListener('click', () => {
   const id = $('creds').value;
@@ -645,14 +791,23 @@ $('forgetAll').addEventListener('click', () => {
   renderCreds();
 });
 
-$('copy').addEventListener('click', async () => {
-  if (!lastReport) return;
-  await navigator.clipboard.writeText(JSON.stringify(lastReport, null, 2));
-  $('copy').textContent = 'Copied';
-  setTimeout(() => { $('copy').textContent = 'Copy full report JSON'; }, 1200);
-});
+for (const btn of document.querySelectorAll('[data-copy]')) {
+  const original = btn.textContent;
+  btn.addEventListener('click', async () => {
+    if (!lastReport) return;
+    const what = btn.dataset.copy;
+    const value = what === 'report' ? lastReport : lastReport[what];
+    if (value === undefined) return;
+    await navigator.clipboard.writeText(JSON.stringify(value, null, 2));
+    btn.textContent = 'Copied';
+    setTimeout(() => { btn.textContent = original; }, 1200);
+  });
+}
 
+loadSettings();
+renderSettingsSummary();
 renderScenarios();
 renderCreds();
 renderEnv();
 renderFixtures();
+showTab(location.hash.slice(1));
