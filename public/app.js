@@ -753,13 +753,24 @@ function renderSettingsSummary() {
 // ---------- tabs ----------
 
 const TABS = ['run', 'result', 'setup', 'info'];
+// Must match the side-by-side breakpoint in index.html.
+const splitView = matchMedia('(min-width: 1100px)');
+const isSplitPair = (a, b) => [a, b].every((t) => t === 'run' || t === 'result');
 
 function showTab(name) {
   if (!TABS.includes(name)) name = 'run';
+  const main = document.querySelector('main');
+  const prev = main.dataset.tab;
+  main.dataset.tab = name;
   for (const el of document.querySelectorAll('.tab')) el.classList.toggle('active', el.dataset.tab === name);
   for (const el of document.querySelectorAll('#tabbar button')) el.classList.toggle('active', el.dataset.tab === name);
   if (location.hash !== `#${name}`) history.replaceState(null, '', `#${name}`);
-  window.scrollTo(0, 0);
+  // Run and Result share the screen in split view; keep the scenario list where it was.
+  if (splitView.matches && isSplitPair(prev, name)) {
+    document.querySelector('.tab[data-tab=result]').scrollTop = 0;
+  } else {
+    window.scrollTo(0, 0);
+  }
 }
 
 for (const btn of document.querySelectorAll('#tabbar button')) {
