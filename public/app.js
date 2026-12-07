@@ -498,6 +498,9 @@ async function analyzeAssertion(sc, s, cred) {
   }
   if (!stored) {
     add('credential known to harness', null, 'not registered from this page — signature not verified');
+    const guess = D.inferAlgFromSignature(r.signature);
+    add('inferred alg (from signature shape)', null,
+      guess.alg != null ? `${F.algName(guess.alg)} (${guess.alg}) · ${guess.why}` : `unknown · ${guess.why}`);
     if (UI.signals && $('autoSignalUnknown').checked) {
       await sendSignal(add, 'signalUnknownCredential', { rpId: F.RP_ID, credentialId: cred.id });
     }

@@ -258,3 +258,42 @@ export async function verifyAssertionSignature(jwk, alg, authData, clientDataJSO
   const sig = a.der ? derToRaw(toBytes(signature), a.der) : toBytes(signature);
   return crypto.subtle.verify(a.verify, key, sig, signed);
 }
+
+// Best-effort guess of the signing algorithm from the signature alone, for
+// assertions by credentials the harness has no stored public key for. Shape
+// only: it cannot tell a valid signature from garbage of the right size.
+const ML_DSA_SIG_LEN = { 2420: -48, 3309: -49, 4627: -50 };
+
+function derEcdsaIntLens(sig) {
+  // SEQUENCE { INTEGER r, INTEGER s } with short-form lengths (always true for
+  // P-256/P-384). Returns the r/s lengths without leading zero padding, or null.
+  if (sig.length < 8 || sig[0] !== 0x30 || sig[1] !== sig.length - 2) return null;
+  const lens = [];
+  let i = 2;
+  for (let k = 0; k < 2; k++) {
+    if (sig[i] !== 0x02) return null;
+    const len = sig[i + 1];
+    if (len === 0 || len > 0x7f || i + 2 + len > sig.length) return null;
+    let start = i + 2;
+    while (start < i + 2 + len - 1 && sig[start] === 0) start++;
+    lens.push(i + 2 + len - start);
+    i += 2 + len;
+  }
+  return i === sig.length ? lens : null;
+}
+
+export function inferAlgFromSignature(signature) {
+  const sig = toBytes(signature);
+  const n = sig.length;
+  const ints = derEcdsaIntLens(sig);
+  if (ints) {
+    const max = Math.max(...ints);
+    if (max <= 32) return { alg: -7, why: `DER ECDSA, ${n} bytes, r/s ≤ 32 bytes` };
+    if (max <= 48) return { alg: -35, why: `DER ECDSA, ${n} bytes, r/s ≤ 48 bytes` };
+    return { alg: null, why: `DER ECDSA with ${max}-byte integers (curve not supported by harness)` };
+  }
+  if (ML_DSA_SIG_LEN[n]) return { alg: ML_DSA_SIG_LEN[n], why: `${n} bytes` };
+  if (n === 64) return { alg: -8, why: '64 raw bytes' };
+  if (n === 256 || n === 384 || n === 512) return { alg: -257, why: `${n} bytes = ${n * 8}-bit RSA modulus (hash not distinguishable)` };
+  return { alg: null, why: `${n} bytes, no known shape` };
+}
