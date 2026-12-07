@@ -216,6 +216,10 @@
       </label>
     </div>
 
+    <h2>Public key algorithms</h2>
+    <div class="group" id="algorithms"></div>
+    <p class="note">Sent as pubKeyCredParams in the order you tick them: #1 is the most preferred. Untick and re-tick to move one to the end. Signature verification for ML-DSA needs a browser with ML-DSA in WebCrypto; otherwise that check fails with NotSupportedError.</p>
+
     <h2>Credential lists</h2>
     <div class="group">
       <label class="item"><span class="grow">Registration: excludeCredentials<span class="sub">= all stored credentials</span></span><input type="checkbox" id="excludeStored"></label>

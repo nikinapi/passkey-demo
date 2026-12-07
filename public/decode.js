@@ -189,9 +189,19 @@ export function parseAuthData(input) {
 export function coseToJwk(cose) {
   const kty = cose.get(1);
   const alg = cose.get(3);
-  if (kty === 2 && alg === -7) {
-    if (cose.get(-1) !== 1) throw new Error(`unsupported EC2 curve ${cose.get(-1)}`);
-    return { alg, jwk: { kty: 'EC', crv: 'P-256', x: b64url(cose.get(-2)), y: b64url(cose.get(-3)) } };
+  if (kty === 2 && (alg === -7 || alg === -35)) {
+    const [crv, want] = alg === -7 ? ['P-256', 1] : ['P-384', 2];
+    if (cose.get(-1) !== want) throw new Error(`alg ${alg} expects EC2 curve ${want} (${crv}), got ${cose.get(-1)}`);
+    return { alg, jwk: { kty: 'EC', crv, x: b64url(cose.get(-2)), y: b64url(cose.get(-3)) } };
+  }
+  if (kty === 7 && ML_DSA[alg]) {
+    // AKP key (draft-ietf-cose-dilithium): -1 = raw public key.
+    const { name, pubLen } = ML_DSA[alg];
+    const pub = cose.get(-1);
+    if (!(pub instanceof Uint8Array) || pub.length !== pubLen) {
+      throw new Error(`${name} public key must be ${pubLen} bytes, got ${pub?.length}`);
+    }
+    return { alg, jwk: { kty: 'AKP', alg: name, pub: b64url(pub) } };
   }
   if (kty === 3 && alg === -257) {
     return { alg, jwk: { kty: 'RSA', n: b64url(cose.get(-1)), e: b64url(cose.get(-2)), alg: 'RS256' } };
@@ -220,17 +230,31 @@ function derToRaw(sig, size = 32) {
   return concat(readInt(), readInt());
 }
 
+const ML_DSA = {
+  [-48]: { name: 'ML-DSA-44', pubLen: 1312 },
+  [-49]: { name: 'ML-DSA-65', pubLen: 1952 },
+  [-50]: { name: 'ML-DSA-87', pubLen: 2592 },
+};
+
 const ALGS = {
-  [-7]: { import: { name: 'ECDSA', namedCurve: 'P-256' }, verify: { name: 'ECDSA', hash: 'SHA-256' }, der: true },
+  [-7]: { import: { name: 'ECDSA', namedCurve: 'P-256' }, verify: { name: 'ECDSA', hash: 'SHA-256' }, der: 32 },
+  [-35]: { import: { name: 'ECDSA', namedCurve: 'P-384' }, verify: { name: 'ECDSA', hash: 'SHA-384' }, der: 48 },
   [-257]: { import: { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, verify: { name: 'RSASSA-PKCS1-v1_5' } },
   [-8]: { import: { name: 'Ed25519' }, verify: { name: 'Ed25519' } },
 };
+// ML-DSA uses the WebCrypto "modern algorithms" API (raw-public import, empty
+// context). Browsers without it fail at importKey with NotSupportedError.
+for (const [alg, { name }] of Object.entries(ML_DSA)) {
+  ALGS[alg] = { import: { name }, verify: { name }, raw: true };
+}
 
 export async function verifyAssertionSignature(jwk, alg, authData, clientDataJSON, signature) {
   const a = ALGS[alg];
   if (!a) throw new Error(`no verifier for alg ${alg}`);
-  const key = await crypto.subtle.importKey('jwk', jwk, a.import, false, ['verify']);
+  const key = a.raw
+    ? await crypto.subtle.importKey('raw-public', fromB64url(jwk.pub), a.import, false, ['verify'])
+    : await crypto.subtle.importKey('jwk', jwk, a.import, false, ['verify']);
   const signed = concat(authData, await sha256(clientDataJSON));
-  const sig = a.der ? derToRaw(toBytes(signature)) : toBytes(signature);
+  const sig = a.der ? derToRaw(toBytes(signature), a.der) : toBytes(signature);
   return crypto.subtle.verify(a.verify, key, sig, signed);
 }

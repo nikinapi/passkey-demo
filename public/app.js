@@ -93,7 +93,7 @@ const SIGNALS = {
   'accepted-none': {
     method: 'signalAllAcceptedCredentials',
     label: 'signalAllAcceptedCredentials([]) · "user has no passkeys"',
-    confirm: 'Signal an empty accepted list? Compliant providers may remove or hide every passkey for this user on localhost.',
+    confirm: 'Signal an empty accepted list? Compliant providers may remove or hide every passkey for this user on ' + F.RP_ID + '.',
     payload: () => ({ rpId: F.RP_ID, userId: D.b64url(F.USER_ID), allAcceptedCredentialIds: [] }),
   },
   'details-renamed': {
@@ -120,6 +120,7 @@ function settings() {
     userVerification: $('userVerification').value,
     attestation: $('attestation').value,
     hints: $('hints').value,
+    algs: [...algOrder],
     excludeStored: $('excludeStored').checked,
     scopeToSelected: $('scopeToSelected').checked,
   };
@@ -150,7 +151,7 @@ function renderCreds(selectId) {
   const list = creds();
   if (!list.length) sel.append(new Option('(none — register first)', ''));
   for (const c of list) {
-    const label = `${c.id.slice(0, 16)}… · ${c.aaguid ?? '?'} · ${c.createdAt.slice(0, 19)}`;
+    const label = `${c.id.slice(0, 16)}… · ${c.alg != null ? F.algName(c.alg) : '?'} · ${c.aaguid ?? '?'} · ${c.createdAt.slice(0, 19)}`;
     sel.append(new Option(label, c.id));
   }
   if (keep && list.some((c) => c.id === keep)) sel.value = keep;
@@ -174,7 +175,7 @@ function buildCreate(sc, s) {
     rp: { id: F.RP_ID, name: F.RP_NAME },
     user: { id: F.USER_ID, name: F.USER_NAME, displayName: F.USER_DISPLAY_NAME },
     challenge: F.REG_CHALLENGE,
-    pubKeyCredParams: F.PUB_KEY_CRED_PARAMS,
+    pubKeyCredParams: s.algs.map((alg) => ({ type: 'public-key', alg })),
     authenticatorSelection,
     attestation: s.attestation,
     timeout: F.TIMEOUT_MS,
@@ -213,6 +214,10 @@ async function run(key) {
   const sc = SCENARIOS[key];
   const s = settings();
   const cred = selectedCred();
+  if (sc.kind === 'create' && !s.algs.length) {
+    showError(key, 'Select at least one public key algorithm in Setup.');
+    return;
+  }
   if (sc.needsSelected && !cred) {
     showError(key, 'Select a stored credential first (evalByCredential needs allowCredentials).');
     return;
@@ -433,10 +438,12 @@ async function analyzeRegistration(sc, s, cred) {
   let key = {};
   try {
     key = D.coseToJwk(ad.cosePublicKey);
-    add('credential public key', true, `alg ${key.alg}`);
+    add('credential public key', true, `${F.algName(key.alg)} (${key.alg})`);
   } catch (e) {
     add('credential public key', false, e.message);
   }
+  const gotAlg = ad.cosePublicKey?.get(3);
+  add('alg is one of pubKeyCredParams', s.algs.includes(gotAlg), `${F.algName(gotAlg)} (${gotAlg})`);
 
   upsertCred({
     id: cred.id,
@@ -481,7 +488,7 @@ async function analyzeAssertion(sc, s, cred) {
     if (stored.jwk) {
       try {
         const ok = await D.verifyAssertionSignature(stored.jwk, stored.alg, r.authenticatorData, r.clientDataJSON, r.signature);
-        add('signature verifies with stored public key', ok, `alg ${stored.alg}`);
+        add('signature verifies with stored public key', ok, F.algName(stored.alg));
       } catch (e) {
         add('signature verifies with stored public key', false, e.message);
       }
@@ -600,7 +607,7 @@ async function renderEnv() {
   const rows = [
     ['origin', location.origin, null],
     ['isSecureContext', window.isSecureContext, window.isSecureContext],
-    ['hostname is RP ID', location.hostname === F.RP_ID, location.hostname === F.RP_ID],
+    ['RP ID is a domain (not an IP)', F.RP_ID, !/^[\d.]+$|:/.test(F.RP_ID)],
     ['PublicKeyCredential', typeof PublicKeyCredential !== 'undefined', typeof PublicKeyCredential !== 'undefined'],
   ];
   if (typeof PublicKeyCredential !== 'undefined') {
@@ -705,7 +712,46 @@ function updateAvailability() {
 // ---------- settings persistence + summary ----------
 
 const STORE_SETTINGS = 'prf-harness:settings';
+const ALG_ID = (a) => `alg-${a.id}`;
 const SETTING_IDS = ['attachment', 'residentKey', 'userVerification', 'attestation', 'hints', 'excludeStored', 'scopeToSelected', 'autoSignalUnknown'];
+
+// COSE algs in priority order: ticking appends, unticking removes.
+let algOrder = [...F.DEFAULT_ALG_ORDER];
+
+// Algorithm checkboxes are generated from F.ALGORITHMS. Each row shows its
+// position in pubKeyCredParams, which follows the order the boxes were ticked.
+function renderAlgorithms() {
+  const group = $('algorithms');
+  group.replaceChildren();
+  for (const a of F.ALGORITHMS) {
+    const rank = algOrder.indexOf(a.alg);
+    const label = document.createElement('label');
+    label.className = 'item';
+    const grow = document.createElement('span');
+    grow.className = 'grow';
+    grow.textContent = a.id;
+    const sub = document.createElement('span');
+    sub.className = 'sub';
+    sub.textContent = `COSE ${a.alg}`;
+    grow.append(sub);
+    const pos = document.createElement('span');
+    pos.className = 'sub';
+    pos.style.marginRight = '8px';
+    pos.textContent = rank < 0 ? '' : `#${rank + 1}`;
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.id = ALG_ID(a);
+    box.checked = rank >= 0;
+    box.addEventListener('change', () => {
+      algOrder = algOrder.filter((x) => x !== a.alg);
+      if (box.checked) algOrder.push(a.alg);
+      renderAlgorithms();
+      onSettingsChange();
+    });
+    label.append(grow, pos, box);
+    group.append(label);
+  }
+}
 
 function loadSettings() {
   const saved = load(STORE_SETTINGS, {});
@@ -715,6 +761,9 @@ function loadSettings() {
     if (el.type === 'checkbox') el.checked = saved[id];
     else el.value = saved[id];
   }
+  const known = new Set(F.ALGORITHMS.map((a) => a.alg));
+  if (Array.isArray(saved.algOrder)) algOrder = saved.algOrder.filter((x) => known.has(x));
+  renderAlgorithms();
 }
 
 function onSettingsChange() {
@@ -723,6 +772,7 @@ function onSettingsChange() {
     const el = $(id);
     out[id] = el.type === 'checkbox' ? el.checked : el.value;
   }
+  out.algOrder = algOrder;
   save(STORE_SETTINGS, out);
   renderSettingsSummary();
 }
@@ -734,6 +784,7 @@ function renderSettingsSummary() {
     `rk ${s.residentKey}`,
     `uv ${s.userVerification}`,
     `att ${s.attestation}`,
+    s.algs.length ? s.algs.map(F.algName).join(' > ') : 'NO ALGORITHM',
   ];
   if (s.hints) parts.push(`hint ${s.hints}`);
   if (s.excludeStored) parts.push('exclude stored');

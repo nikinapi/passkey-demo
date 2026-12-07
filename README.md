@@ -18,7 +18,7 @@ server terminal. That's useful when the browser is in a simulator.
 
 | | value (ASCII, zero-padded to 32 bytes) |
 |---|---|
-| rp.id | `localhost` |
+| rp.id | page hostname (`localhost` locally) |
 | user.id | `prf-harness-user-0001` |
 | registration challenge | `prf-harness:registration:chal:01` |
 | assertion challenge | `prf-harness:assertion:chal:01` |
@@ -42,7 +42,8 @@ SALT_BYCRED  1103d00bf8ef62194e5ffa08053aadd83404fe59fd7d760e75d06011d91eb800
   (empty `allowCredentials`), or without PRF.
 
 The settings panel controls attachment, residentKey, userVerification, attestation,
-hints, excludeCredentials, and allowCredentials scoping.
+hints, pubKeyCredParams algorithms (ML-DSA-87/65/44, ES384, ES256, RS256; default
+ES256 + RS256), excludeCredentials, and allowCredentials scoping.
 
 ## Signals
 

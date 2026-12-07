@@ -13,16 +13,18 @@ function fixed(str, len = 32) {
   return out;
 }
 
-export const RP_ID = 'localhost';
+// The RP ID is the page's own host, so the harness works on localhost and on
+// any deployed origin (e.g. <user>.github.io) without edits.
+export const RP_ID = location.hostname;
 export const RP_NAME = 'PRF Test Harness';
 
 export const USER_ID = enc.encode('prf-harness-user-0001');
-export const USER_NAME = 'prf-harness@localhost';
+export const USER_NAME = `prf-harness@${RP_ID}`;
 export const USER_DISPLAY_NAME = 'PRF Harness User';
 
 // Alternate user details for signalCurrentUserDetails. Signal the renamed
 // values, then the originals to restore.
-export const USER_NAME_RENAMED = 'prf-harness-renamed@localhost';
+export const USER_NAME_RENAMED = `prf-harness-renamed@${RP_ID}`;
 export const USER_DISPLAY_NAME_RENAMED = 'PRF Harness User (renamed)';
 
 export const REG_CHALLENGE = fixed('prf-harness:registration:chal:01');
@@ -40,8 +42,20 @@ export const DECOY_CREDENTIAL_ID = fixed('prf-harness:decoy-credential:01');
 
 export const TIMEOUT_MS = 120_000;
 
-// ES256, RS256. EdDSA is left out so the requested algorithms stay stable.
-export const PUB_KEY_CRED_PARAMS = [
-  { type: 'public-key', alg: -7 },
-  { type: 'public-key', alg: -257 },
+// Algorithms selectable for pubKeyCredParams. The order the user ticks them
+// in is the order they're sent (first ticked = most preferred); this list only
+// sets the display order. COSE IDs: ES256/ES384/RS256 from the IANA COSE
+// registry, ML-DSA from draft-ietf-cose-dilithium.
+export const ALGORITHMS = [
+  { id: 'ML-DSA-87', alg: -50 },
+  { id: 'ML-DSA-65', alg: -49 },
+  { id: 'ML-DSA-44', alg: -48 },
+  { id: 'ES384', alg: -35 },
+  { id: 'ES256', alg: -7 },
+  { id: 'RS256', alg: -257 },
 ];
+
+// ES256, RS256 so existing runs keep requesting the same algorithms.
+export const DEFAULT_ALG_ORDER = [-7, -257];
+
+export const algName = (alg) => ALGORITHMS.find((a) => a.alg === alg)?.id ?? (alg === -8 ? 'EdDSA' : String(alg));
