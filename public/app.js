@@ -596,6 +596,7 @@ function showError(key, msg) {
 }
 
 function postLog(report) {
+  if (!F.HAS_LOG_SERVER) return;
   fetch('/api/log', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -607,7 +608,7 @@ async function renderEnv() {
   const rows = [
     ['origin', location.origin, null],
     ['isSecureContext', window.isSecureContext, window.isSecureContext],
-    ['RP ID is a domain (not an IP)', F.RP_ID, !/^[\d.]+$|:/.test(F.RP_ID)],
+    ['RP ID is a domain (not an IP)', F.RP_ID, !F.RP_ID_IS_IP],
     ['PublicKeyCredential', typeof PublicKeyCredential !== 'undefined', typeof PublicKeyCredential !== 'undefined'],
   ];
   if (typeof PublicKeyCredential !== 'undefined') {
@@ -632,10 +633,10 @@ async function renderEnv() {
   $('env').replaceChildren(...rows.map(([k, v, ok]) =>
     row(ok === true ? '✓' : ok === false ? '✗' : '·', ok === true ? 'ok' : ok === false ? 'bad' : 'muted', k, String(v))));
 
-  if (!window.isSecureContext || location.hostname !== F.RP_ID) {
+  if (!window.isSecureContext || F.RP_ID_IS_IP) {
     const b = $('banner');
     b.hidden = false;
-    b.textContent = `Open this page as http://${F.RP_ID}:${location.port || 80}/ — WebAuthn needs a secure context and the hostname must match the RP ID "${F.RP_ID}" (127.0.0.1 won't work).`;
+    b.textContent = `Open this page as http://localhost:${location.port || 80}/ or over HTTPS on a domain. WebAuthn needs a secure context and a domain RP ID; "${F.RP_ID}" won't work.`;
   }
 }
 
@@ -866,6 +867,7 @@ for (const btn of document.querySelectorAll('[data-copy]')) {
   });
 }
 
+$('logNote').hidden = !F.HAS_LOG_SERVER;
 loadSettings();
 renderSettingsSummary();
 renderScenarios();

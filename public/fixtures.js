@@ -16,6 +16,12 @@ function fixed(str, len = 32) {
 // The RP ID is the page's own host, so the harness works on localhost and on
 // any deployed origin (e.g. <user>.github.io) without edits.
 export const RP_ID = location.hostname;
+
+// An IP address is a valid origin but never a valid RP ID.
+export const RP_ID_IS_IP = /^[\d.]+$|:/.test(RP_ID);
+
+// Only the local server (server.js) has /api/log; static hosting doesn't.
+export const HAS_LOG_SERVER = RP_ID === 'localhost';
 export const RP_NAME = 'PRF Test Harness';
 
 export const USER_ID = enc.encode('prf-harness-user-0001');
