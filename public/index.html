@@ -117,9 +117,6 @@
       main[data-tab=result] ~ nav#tabbar button[data-tab=run] { background: var(--accent); color: #fff; }
       main[data-tab=result] ~ nav#tabbar button[data-tab=run] .ico { color: #fff; }
     }
-
-    /* Hidden feature rows (data-prf / data-signals) must beat .item's display:flex */
-    [hidden] { display: none !important; }
   </style>
 </head>
 <body>
@@ -135,7 +132,7 @@
       <label class="item"><span class="grow">Selected</span><select id="creds"></select></label>
       <a class="item chev" href="#setup" id="settingsSummary" style="text-decoration:none;color:inherit"></a>
     </div>
-    <p class="note">Used for allowCredentials scoping (and evalByCredential and signals when those are enabled). The summary shows what the next request sends; tap it to change.</p>
+    <p class="note">Used for evalByCredential, allowCredentials scoping and signals. The summary shows what the next request sends; tap it to change.</p>
 
     <h2>Registration</h2>
     <div class="group" id="scenarios-create"></div>
@@ -143,9 +140,9 @@
     <h2>Assertion</h2>
     <div class="group" id="scenarios-get"></div>
 
-    <h2 data-signals>Signals</h2>
-    <div class="group" id="signals" data-signals></div>
-    <p class="note" data-signals>Signal calls resolve with no result whether or not the browser or provider acted on them. Confirm on the authenticator, or run a discoverable assertion afterwards.</p>
+    <h2>Signals</h2>
+    <div class="group" id="signals"></div>
+    <p class="note">Signal calls resolve with no result whether or not the browser or provider acted on them. Confirm on the authenticator, or run a discoverable assertion afterwards.</p>
   </div>
 
   <!-- RESULT -->
@@ -226,8 +223,8 @@
     <h2>Credential lists</h2>
     <div class="group">
       <label class="item"><span class="grow">Registration: excludeCredentials<span class="sub">= all stored credentials</span></span><input type="checkbox" id="excludeStored"></label>
-      <label class="item" data-prf><span class="grow">Assertion: allowCredentials<span class="sub">= [selected credential]</span></span><input type="checkbox" id="scopeToSelected" checked></label>
-      <label class="item" data-signals><span class="grow">Auto signalUnknownCredential<span class="sub">after an assertion with a credential this page doesn't know</span></span><input type="checkbox" id="autoSignalUnknown"></label>
+      <label class="item"><span class="grow">Assertion: allowCredentials<span class="sub">= [selected credential]</span></span><input type="checkbox" id="scopeToSelected" checked></label>
+      <label class="item"><span class="grow">Auto signalUnknownCredential<span class="sub">after an assertion with a credential this page doesn't know</span></span><input type="checkbox" id="autoSignalUnknown"></label>
     </div>
 
     <h2>Stored credentials</h2>

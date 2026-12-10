@@ -2,13 +2,6 @@ import * as F from './fixtures.js';
 import * as D from './decode.js';
 
 const $ = (id) => document.getElementById(id);
-
-// Temporary UI switches. The hidden scenarios and controls stay in the code so
-// they can be turned back on by flipping these.
-const UI = {
-  prf: false, // PRF scenarios
-  signals: false, // Signal API buttons, auto-signal setting, env rows
-};
 const STORE_CREDS = 'prf-harness:creds';
 const STORE_PRF = 'prf-harness:prf-outputs';
 
@@ -69,17 +62,7 @@ const SCENARIOS = {
   },
   'get-no-prf': {
     kind: 'get', label: 'Assert · no PRF',
-    prf: null, hidden: () => !UI.prf,
-  },
-  'get-no-prf-allow': {
-    kind: 'get', label: 'Assert · no PRF · allowCredentials [selected]',
-    needsSelected: true, allow: 'selected',
-    prf: null, hidden: () => UI.prf,
-  },
-  'get-no-prf-discoverable': {
-    kind: 'get', label: 'Assert · no PRF · empty allowCredentials (discoverable)',
-    allow: 'none',
-    prf: null, hidden: () => UI.prf,
+    prf: null,
   },
 };
 
@@ -501,7 +484,7 @@ async function analyzeAssertion(sc, s, cred) {
     const guess = D.inferAlgFromSignature(r.signature);
     add('inferred alg (from signature shape)', null,
       guess.alg != null ? `${F.algName(guess.alg)} (${guess.alg}) · ${guess.why}` : `unknown · ${guess.why}`);
-    if (UI.signals && $('autoSignalUnknown').checked) {
+    if ($('autoSignalUnknown').checked) {
       await sendSignal(add, 'signalUnknownCredential', { rpId: F.RP_ID, credentialId: cred.id });
     }
   } else {
@@ -635,7 +618,7 @@ async function renderEnv() {
     try {
       rows.push(['platform authenticator (UVPA)', await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable(), null]);
     } catch (e) { rows.push(['platform authenticator (UVPA)', e.message, false]); }
-    for (const m of UI.signals ? ['signalUnknownCredential', 'signalAllAcceptedCredentials', 'signalCurrentUserDetails'] : []) {
+    for (const m of ['signalUnknownCredential', 'signalAllAcceptedCredentials', 'signalCurrentUserDetails']) {
       const ok = typeof PublicKeyCredential[m] === 'function';
       rows.push([m, ok ? 'available' : 'not implemented', ok ? true : null]);
     }
@@ -705,7 +688,6 @@ function renderScenarios() {
     const items = [];
     for (const [key, sc] of Object.entries(SCENARIOS)) {
       if (sc.kind !== kind) continue;
-      if (sc.hidden ? sc.hidden() : !UI.prf && sc.prf) continue;
       // Drop the "Register · " / "Assert · " prefix; the group header says it.
       const title = sc.label.split(' · ').slice(1).join(' · ');
       const btn = itemButton(title, sc.needsSelected ? 'needs a selected credential' : '', () => run(key));
@@ -810,7 +792,7 @@ function renderSettingsSummary() {
   ];
   if (s.hints) parts.push(`hint ${s.hints}`);
   if (s.excludeStored) parts.push('exclude stored');
-  if (UI.prf) parts.push(s.scopeToSelected ? 'allow [selected]' : 'allow []');
+  parts.push(s.scopeToSelected ? 'allow [selected]' : 'allow []');
   const el = $('settingsSummary');
   el.replaceChildren();
   const grow = document.createElement('span');
@@ -889,8 +871,6 @@ for (const btn of document.querySelectorAll('[data-copy]')) {
 }
 
 $('logNote').hidden = !F.HAS_LOG_SERVER;
-for (const el of document.querySelectorAll('[data-prf]')) el.hidden = !UI.prf;
-for (const el of document.querySelectorAll('[data-signals]')) el.hidden = !UI.signals;
 loadSettings();
 renderSettingsSummary();
 renderScenarios();
