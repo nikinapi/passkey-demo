@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Zero-dependency static server + JSONL result log for the PRF harness.
+// Zero-dependency static server + JSONL result log for the Passkey Sandbox.
 // Binds to loopback only (IPv4 and IPv6) so the page is served from a
 // secure context (http://localhost) without TLS or a real domain.
 
@@ -110,4 +110,4 @@ for (const host of HOSTS) {
   server.listen(PORT, host);
 }
 
-console.log(`PRF harness on http://localhost:${PORT}  (results → ${path.relative(process.cwd(), LOG_FILE)})`);
+console.log(`Passkey Sandbox on http://localhost:${PORT}  (results → ${path.relative(process.cwd(), LOG_FILE)})`);

@@ -13,6 +13,14 @@ const save = (k, v) => localStorage.setItem(k, JSON.stringify(v));
 // Each scenario is a fixed request shape. `salts` names the fixtures whose PRF
 // outputs are expected back, keyed by result slot (first/second).
 const SCENARIOS = {
+  'reg-no-prf': {
+    kind: 'create', label: 'Register · no PRF',
+    prf: null,
+  },
+  'get-no-prf': {
+    kind: 'get', label: 'Assert · no PRF',
+    prf: null,
+  },
   'reg-prf': {
     kind: 'create', label: 'Register · prf: {}',
     prf: () => ({}),
@@ -21,10 +29,6 @@ const SCENARIOS = {
     kind: 'create', label: 'Register · prf.eval {first, second}',
     prf: () => ({ eval: { first: F.SALTS.SALT_FIRST, second: F.SALTS.SALT_SECOND } }),
     salts: { first: 'SALT_FIRST', second: 'SALT_SECOND' }, optionalResults: true,
-  },
-  'reg-no-prf': {
-    kind: 'create', label: 'Register · no PRF',
-    prf: null,
   },
   'get-first': {
     kind: 'get', label: 'Assert · prf.eval {first}',
@@ -60,10 +64,6 @@ const SCENARIOS = {
     prf: () => ({ eval: { first: F.SALTS.SALT_FIRST } }),
     salts: { first: 'SALT_FIRST' },
   },
-  'get-no-prf': {
-    kind: 'get', label: 'Assert · no PRF',
-    prf: null,
-  },
 };
 
 // Signal API calls. Each builds its payload from fixtures and the local
@@ -71,18 +71,21 @@ const SCENARIOS = {
 const SIGNALS = {
   'unknown-selected': {
     method: 'signalUnknownCredential',
-    label: 'signalUnknownCredential(selected) · "deleted on server"',
+    label: 'signalUnknownCredential(selected)',
+    sub: 'Tell the provider this passkey no longer exists on the server.',
     needsSelected: true,
     payload: (cred) => ({ rpId: F.RP_ID, credentialId: cred.id }),
   },
   'accepted-all': {
     method: 'signalAllAcceptedCredentials',
     label: 'signalAllAcceptedCredentials(all stored)',
+    sub: 'Say every stored passkey is still valid.',
     payload: () => ({ rpId: F.RP_ID, userId: D.b64url(F.USER_ID), allAcceptedCredentialIds: creds().map((c) => c.id) }),
   },
   'accepted-except-selected': {
     method: 'signalAllAcceptedCredentials',
     label: 'signalAllAcceptedCredentials(all stored − selected)',
+    sub: 'Say all but the selected passkey are valid; it may get hidden.',
     needsSelected: true,
     payload: (cred) => ({
       rpId: F.RP_ID,
@@ -92,18 +95,21 @@ const SIGNALS = {
   },
   'accepted-none': {
     method: 'signalAllAcceptedCredentials',
-    label: 'signalAllAcceptedCredentials([]) · "user has no passkeys"',
+    label: 'signalAllAcceptedCredentials([])',
+    sub: 'Say the user has no valid passkeys; all may get hidden.',
     confirm: 'Signal an empty accepted list? Compliant providers may remove or hide every passkey for this user on ' + F.RP_ID + '.',
     payload: () => ({ rpId: F.RP_ID, userId: D.b64url(F.USER_ID), allAcceptedCredentialIds: [] }),
   },
   'details-renamed': {
     method: 'signalCurrentUserDetails',
     label: 'signalCurrentUserDetails(renamed)',
+    sub: 'Change the saved account name to the renamed one.',
     payload: () => ({ rpId: F.RP_ID, userId: D.b64url(F.USER_ID), name: F.USER_NAME_RENAMED, displayName: F.USER_DISPLAY_NAME_RENAMED }),
   },
   'details-original': {
     method: 'signalCurrentUserDetails',
     label: 'signalCurrentUserDetails(original)',
+    sub: 'Change the saved account name back to the original.',
     payload: () => ({ rpId: F.RP_ID, userId: D.b64url(F.USER_ID), name: F.USER_NAME, displayName: F.USER_DISPLAY_NAME }),
   },
 };
@@ -522,10 +528,27 @@ function decodedForDisplay(ad) {
 
 // ---------- rendering ----------
 
+// diamond.ok / diamond.fail icons, tinted by the surrounding .ok / .bad colour.
+function statusIcon(cls) {
+  const i = document.createElement('span');
+  i.className = 'si';
+  i.style.setProperty('--i', `url(icons/diamond.${{ ok: 'ok', bad: 'fail' }[cls] ?? 'minus'}.svg)`);
+  return i;
+}
+
+function setBadge(badge, kind, title) {
+  badge.textContent = '';
+  badge.className = `badge ${kind}`;
+  badge.title = title;
+  badge.style.setProperty('--i', `url(icons/diamond.${kind}.svg)`);
+}
+
 function setStatus(title, sub, cls = '') {
   const s = $('status');
   s.className = cls;
-  s.textContent = title;
+  s.textContent = '';
+  if (cls === 'ok' || cls === 'bad') s.append(statusIcon(cls));
+  s.append(title);
   const span = document.createElement('span');
   span.className = 'sub';
   span.textContent = sub;
@@ -539,27 +562,27 @@ function showPending(label, request, msg) {
   $('authdata').textContent = '';
   $('checks').replaceChildren();
   $('badge').hidden = true;
+  lastReport = null;
+  updateCopyButtons();
 }
 
 function render(report) {
   lastReport = report;
+  updateCopyButtons();
   const failed = report.checks.filter((c) => c.ok === false).length;
   const passed = report.checks.filter((c) => c.ok === true).length;
   const sub = `${report.label} · ${report.durationMs} ms`;
   const badge = $('badge');
   badge.hidden = false;
   if (report.error) {
-    setStatus(`✗ ${report.error.name}`, sub, 'bad');
-    badge.textContent = '!';
-    badge.className = 'badge';
+    setStatus(`${report.error.name}`, sub, 'bad');
+    setBadge(badge, 'fail', report.error.name);
   } else if (failed) {
-    setStatus(`✗ ${failed} failed, ${passed} passed`, sub, 'bad');
-    badge.textContent = String(failed);
-    badge.className = 'badge';
+    setStatus(`${failed} failed, ${passed} passed`, sub, 'bad');
+    setBadge(badge, 'fail', `${failed} failed`);
   } else {
-    setStatus(`✓ ${passed} passed`, sub, 'ok');
-    badge.textContent = '✓';
-    badge.className = 'badge okb';
+    setStatus(`${passed} passed`, sub, 'ok');
+    setBadge(badge, 'ok', `${passed} passed`);
   }
   const rerun = $('rerun');
   rerun.hidden = !lastRun;
@@ -583,7 +606,7 @@ function row(icon, cls, name, detail) {
   const tr = document.createElement('tr');
   const a = document.createElement('td');
   a.className = cls;
-  a.textContent = icon;
+  if (icon) a.append(statusIcon(cls));
   const b = document.createElement('th');
   b.textContent = name;
   const c = document.createElement('td');
@@ -699,8 +722,7 @@ function renderScenarios() {
 
   const items = [];
   for (const [key, sig] of Object.entries(SIGNALS)) {
-    const [call, note] = sig.label.split(' · ');
-    const btn = itemButton(call, note?.replace(/"/g, '') ?? '', () => runSignal(key));
+    const btn = itemButton(sig.label.split(' · ')[0], sig.sub, () => runSignal(key));
     if (sig.needsSelected) needsSelectedButtons.push(btn);
     items.push(btn);
   }
@@ -857,16 +879,28 @@ $('forgetAll').addEventListener('click', () => {
   renderCreds();
 });
 
+function copyValue(what) {
+  if (!lastReport) return undefined;
+  return what === 'report' ? lastReport : lastReport[what];
+}
+function updateCopyButtons() {
+  for (const btn of document.querySelectorAll('button.copy')) btn.disabled = copyValue(btn.dataset.copy) === undefined;
+}
 for (const btn of document.querySelectorAll('[data-copy]')) {
   const original = btn.textContent;
-  btn.addEventListener('click', async () => {
-    if (!lastReport) return;
-    const what = btn.dataset.copy;
-    const value = what === 'report' ? lastReport : lastReport[what];
+  btn.addEventListener('click', async (e) => {
+    e.preventDefault(); // inside <summary>: don't toggle the section
+    e.stopPropagation();
+    const value = copyValue(btn.dataset.copy);
     if (value === undefined) return;
     await navigator.clipboard.writeText(JSON.stringify(value, null, 2));
-    btn.textContent = 'Copied';
-    setTimeout(() => { btn.textContent = original; }, 1200);
+    if (btn.classList.contains('copy')) {
+      btn.classList.add('done');
+      setTimeout(() => btn.classList.remove('done'), 1200);
+    } else {
+      btn.textContent = 'Copied';
+      setTimeout(() => { btn.textContent = original; }, 1200);
+    }
   });
 }
 

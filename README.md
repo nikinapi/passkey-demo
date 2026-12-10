@@ -1,4 +1,4 @@
-# WebAuthn PRF test harness (localhost)
+# Passkey Sandbox (localhost)
 
 A zero-dependency page for testing how an authenticator or passkey provider handles the
 WebAuthn `prf` extension. Every request is byte-for-byte predictable, so you can diff
@@ -37,11 +37,12 @@ SALT_BYCRED  1103d00bf8ef62194e5ffa08053aadd83404fe59fd7d760e75d06011d91eb800
 
 ## Scenarios
 
-- Register with `prf: {}`, with `prf.eval {first, second}`, or without PRF.
-- Assert with `eval {first}`, `eval {first, second}`, `evalByCredential`, discoverable
-  (empty `allowCredentials`), or without PRF.
+- Register without PRF, with `prf: {}`, or with `prf.eval {first, second}`.
+- Assert without PRF, or with `eval {first}`, `eval {first, second}`, `evalByCredential`,
+  discoverable (empty `allowCredentials`), `allowCredentials` without transports, or
+  `allowCredentials` with a decoy ID ahead of the selected one.
 
-The settings panel controls attachment, residentKey, userVerification, attestation,
+The Setup tab controls attachment, residentKey, userVerification, attestation,
 hints, pubKeyCredParams algorithms (ML-DSA-87/65/44, ES384, ES256, RS256; default
 ES256 + RS256), excludeCredentials, and allowCredentials scoping.
 
@@ -52,16 +53,16 @@ server. All payloads use the fixed `rp.id` / `user.id`.
 
 | button | call | simulates |
 |---|---|---|
-| unknown(selected) | `signalUnknownCredential` | the selected passkey was deleted server-side |
-| all stored | `signalAllAcceptedCredentials` | resync: these are all the valid passkeys |
-| all stored − selected | `signalAllAcceptedCredentials` | the selected passkey was revoked |
-| `[]` | `signalAllAcceptedCredentials` | the user has no passkeys left (asks first) |
-| renamed / original | `signalCurrentUserDetails` | the account's name / displayName changed |
+| `signalUnknownCredential(selected)` | `signalUnknownCredential` | the selected passkey was deleted server-side |
+| `signalAllAcceptedCredentials(all stored)` | `signalAllAcceptedCredentials` | resync: these are all the valid passkeys |
+| `signalAllAcceptedCredentials(all stored − selected)` | `signalAllAcceptedCredentials` | the selected passkey was revoked |
+| `signalAllAcceptedCredentials([])` | `signalAllAcceptedCredentials` | the user has no passkeys left (asks first) |
+| `signalCurrentUserDetails(renamed / original)` | `signalCurrentUserDetails` | the account's name / displayName changed |
 
 There's also an opt-in checkbox to send `signalUnknownCredential` automatically when an
 assertion returns a credential the page doesn't know, which is what a real RP does.
 
-The promises resolve with no result whether or not anything happened. A green check only
+The promises resolve with no result whether or not anything happened. A green diamond only
 means the browser accepted the call. To confirm the effect, look in the provider or
 Passwords app, or run a discoverable assertion and see whether the passkey is still
 offered, or under which name.
@@ -78,6 +79,12 @@ offered, or under which name.
 - **PRF stability:** each output is stored per (credential, salt, UV flag) and compared
   on every later ceremony. The UV flag is part of the key because CTAP2 `hmac-secret`
   keeps separate secrets for UV and non-UV.
+
+## GitHub Pages
+
+`.github/workflows/pages.yml` publishes `public/` to GitHub Pages on every push to
+`main`. The RP ID is the page's hostname, so the deployed page works without edits. The
+server-side result log isn't available there.
 
 ## iOS Simulator
 

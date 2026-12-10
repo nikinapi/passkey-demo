@@ -2,7 +2,7 @@
   "name": "prf-harness",
   "version": "0.1.0",
   "private": true,
-  "description": "Localhost WebAuthn PRF test harness with fixed salts and predictable requests",
+  "description": "Localhost WebAuthn Passkey Sandbox with fixed salts and predictable requests",
   "type": "module",
   "scripts": {
     "start": "node server.js",

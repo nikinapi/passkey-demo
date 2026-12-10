@@ -3,7 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>PRF Test Harness</title>
+  <title>Passkey Sandbox</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <style>
     :root {
       color-scheme: light dark;
@@ -28,7 +29,7 @@
     code, pre, .mono { font: 12px/1.4 ui-monospace, Menlo, monospace; word-break: break-all; }
 
     /* Grouped list, iOS Settings style */
-    .group { background: var(--card); border-radius: 10px; overflow: hidden; }
+    .group { background: var(--card); border-radius: 26px; overflow: hidden; }
     .group > * + * { border-top: 0.5px solid var(--sep); }
     .item { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px 16px; width: 100%;
             background: none; border: 0; font: inherit; color: inherit; text-align: left; }
@@ -39,7 +40,10 @@
     .item .grow { flex: 1; min-width: 0; }
     .item select, .item input[type=checkbox] { margin-left: auto; }
     .item select { font: inherit; color: var(--muted); background: none; border: 0; text-align: right; max-width: 55%; }
-    .item input[type=checkbox] { width: 20px; height: 20px; flex: none; }
+    .item input[type=checkbox] { width: 24px; height: 24px; flex: none; appearance: none; -webkit-appearance: none; margin-top: 0; margin-bottom: 0;
+      background: var(--muted); -webkit-mask: url(icons/square.svg) center / contain no-repeat; mask: url(icons/square.svg) center / contain no-repeat; cursor: pointer; }
+    .item input[type=checkbox]:checked { background: var(--accent);
+      -webkit-mask-image: url(icons/checkmark.square.svg); mask-image: url(icons/checkmark.square.svg); }
     .chev::after { content: '›'; color: var(--muted); margin-left: auto; font-size: 20px; }
 
     /* Tabs */
@@ -54,14 +58,21 @@
       flex: 1; height: var(--tabbar); background: none; border: 0; font: 11px -apple-system, system-ui, sans-serif;
       color: var(--muted); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; position: relative;
     }
-    nav#tabbar button .ico { font-size: 20px; line-height: 1; }
+    nav#tabbar button .ico { width: 24px; height: 24px; background: currentColor;
+      -webkit-mask: var(--i) center / contain no-repeat; mask: var(--i) center / contain no-repeat; }
     nav#tabbar button.active { color: var(--accent); }
     .badge { position: absolute; top: 6px; left: 50%; margin-left: 8px; min-width: 18px; padding: 0 5px; height: 18px; border-radius: 9px;
              font-size: 11px; line-height: 18px; color: #fff; background: var(--bad); }
-    .badge.okb { background: var(--ok); }
+    .badge.ok, .badge.fail { padding: 0; width: 18px; min-width: 18px; border-radius: 0; background: currentColor;
+      -webkit-mask: var(--i) center / contain no-repeat; mask: var(--i) center / contain no-repeat; }
+    .badge.ok { color: var(--ok); }
+    .badge.fail { color: var(--bad); }
 
     /* Result */
     #status { padding: 12px 16px; font-weight: 600; }
+    .si { display: inline-block; width: 1.1em; height: 1.1em; vertical-align: -0.2em; margin-right: 6px; background: currentColor;
+          -webkit-mask: var(--i) center / contain no-repeat; mask: var(--i) center / contain no-repeat; }
+    td > .si { margin: 0; }
     #status .sub { font-weight: 400; font-size: 13px; color: var(--muted); display: block; }
     table { border-collapse: collapse; width: 100%; }
     td, th { text-align: left; vertical-align: top; padding: 8px 6px; border-top: 0.5px solid var(--sep); font-size: 13px; }
@@ -75,8 +86,16 @@
     details.group > summary::-webkit-details-marker { display: none; }
     details.group > summary::after { content: '›'; color: var(--muted); margin-left: auto; font-size: 20px; transition: transform .15s; }
     details.group[open] > summary::after { transform: rotate(90deg); }
-    pre { white-space: pre-wrap; margin: 0; padding: 12px 16px; background: var(--code); }
-    .banner { background: var(--bad); color: #fff; padding: 10px 14px; border-radius: 10px; margin: 8px 0; font-size: 14px; }
+    pre:empty::before { content: attr(data-empty); color: var(--muted); font-family: -apple-system, system-ui, sans-serif; font-size: 14px; }
+    button.copy { background: none; border: 0; color: var(--accent); cursor: pointer; padding: 0; margin: -4px 0; width: 28px; height: 28px; }
+    button.copy::before { content: ''; display: block; width: 18px; height: 18px; margin: auto; background: currentColor;
+      -webkit-mask: url(icons/copy.svg) center / contain no-repeat; mask: url(icons/copy.svg) center / contain no-repeat; }
+    button.copy.done { color: var(--ok); }
+    button.copy:disabled { color: var(--muted); cursor: default; }
+    details.group > summary::after { margin-left: 0; }
+    pre { white-space: pre-wrap; margin: 0 8px 8px; padding: 12px 16px; background: var(--code); border-radius: 18px; }
+    details.group > pre { border-top: 0; }
+    .banner { background: var(--bad); color: #fff; padding: 10px 14px; border-radius: 20px; margin: 8px 0; font-size: 14px; }
 
     /* Desktop: pointer hover feedback */
     @media (hover: hover) {
@@ -98,7 +117,7 @@
         flex: none; height: 36px; flex-direction: row; justify-content: flex-start; gap: 10px; padding: 0 12px;
         border-radius: 8px; font-size: 14px; color: var(--text); cursor: pointer;
       }
-      nav#tabbar button .ico { font-size: 16px; width: 20px; text-align: center; color: var(--muted); }
+      nav#tabbar button .ico { width: 18px; height: 18px; color: var(--muted); }
       nav#tabbar button.active { background: var(--accent); color: #fff; }
       nav#tabbar button.active .ico { color: #fff; }
       .badge { position: static; margin-left: auto; }
@@ -125,7 +144,7 @@
 
   <!-- RUN -->
   <div class="tab" data-tab="run">
-    <h1>PRF Harness</h1>
+    <h1>Passkey Sandbox</h1>
 
     <h2>Credential</h2>
     <div class="group">
@@ -157,16 +176,14 @@
     <div class="group"><table id="checks" class="checks"></table></div>
 
     <h2>Payloads</h2>
-    <details class="group" id="reqBox" open><summary class="item">Request</summary><pre id="request"></pre></details>
+    <details class="group" id="reqBox" open><summary class="item"><span class="grow">Request</span><button class="copy" aria-label="Copy" title="Copy" data-copy="request" disabled></button></summary><pre id="request" data-empty="Nothing sent yet."></pre></details>
     <div style="height:8px"></div>
-    <details class="group" id="resBox"><summary class="item">Response</summary><pre id="response"></pre></details>
+    <details class="group" id="resBox"><summary class="item"><span class="grow">Response</span><button class="copy" aria-label="Copy" title="Copy" data-copy="response" disabled></button></summary><pre id="response" data-empty="No response yet."></pre></details>
     <div style="height:8px"></div>
-    <details class="group" id="adBox"><summary class="item">Decoded authenticatorData</summary><pre id="authdata"></pre></details>
+    <details class="group" id="adBox"><summary class="item"><span class="grow">Decoded authenticatorData</span><button class="copy" aria-label="Copy" title="Copy" data-copy="authData" disabled></button></summary><pre id="authdata" data-empty="No authenticatorData in this result."></pre></details>
 
     <h2>Export</h2>
     <div class="group">
-      <button class="item" data-copy="request">Copy request JSON</button>
-      <button class="item" data-copy="response">Copy response JSON</button>
       <button class="item" data-copy="report">Copy full report JSON</button>
     </div>
     <p class="note" id="logNote" hidden>Every run is also appended to logs/runs.jsonl by the server.</p>
@@ -247,10 +264,10 @@
 </main>
 
 <nav id="tabbar">
-  <button data-tab="run"><span class="ico">▶︎</span>Run</button>
-  <button data-tab="result"><span class="ico">☰</span>Result<span class="badge" id="badge" hidden></span></button>
-  <button data-tab="setup"><span class="ico">⚙︎</span>Setup</button>
-  <button data-tab="info"><span class="ico">ⓘ</span>Info</button>
+  <button data-tab="run"><span class="ico" style="--i:url(icons/run.svg)"></span>Run</button>
+  <button data-tab="result"><span class="ico" style="--i:url(icons/result.svg)"></span>Result<span class="badge" id="badge" hidden></span></button>
+  <button data-tab="setup"><span class="ico" style="--i:url(icons/gear.svg)"></span>Setup</button>
+  <button data-tab="info"><span class="ico" style="--i:url(icons/info.svg)"></span>Info</button>
 </nav>
 
 <script type="module" src="app.js"></script>

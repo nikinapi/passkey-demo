@@ -22,16 +22,16 @@ export const RP_ID_IS_IP = /^[\d.]+$|:/.test(RP_ID);
 
 // Only the local server (server.js) has /api/log; static hosting doesn't.
 export const HAS_LOG_SERVER = RP_ID === 'localhost';
-export const RP_NAME = 'PRF Test Harness';
+export const RP_NAME = 'Passkey Sandbox';
 
 export const USER_ID = enc.encode('prf-harness-user-0001');
 export const USER_NAME = `prf-harness@${RP_ID}`;
-export const USER_DISPLAY_NAME = 'PRF Harness User';
+export const USER_DISPLAY_NAME = 'Passkey Sandbox User';
 
 // Alternate user details for signalCurrentUserDetails. Signal the renamed
 // values, then the originals to restore.
 export const USER_NAME_RENAMED = `prf-harness-renamed@${RP_ID}`;
-export const USER_DISPLAY_NAME_RENAMED = 'PRF Harness User (renamed)';
+export const USER_DISPLAY_NAME_RENAMED = 'Passkey Sandbox User (renamed)';
 
 export const REG_CHALLENGE = fixed('prf-harness:registration:chal:01');
 export const AUTH_CHALLENGE = fixed('prf-harness:assertion:chal:01');
